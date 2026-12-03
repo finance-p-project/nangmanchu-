@@ -6,7 +6,7 @@
 universe:
   tickers: []            # TBD: 아래 기준으로 뽑은 10개 명단. 확정 후 고정
   selection_rule: market_cap_top10   # 확정: 국내 시가총액 상위 10종목 (보통주)
-  selection_date: TBD    # 시가총액 순위를 매기는 기준일. 기획안 원칙은 학습 시작 이전 시점
+  selection_date: last_trading_day_before_train   # 확정: 학습 시작 직전 거래일(2017년 마지막 거래일) 시가총액 기준
 
 periods:                 # 연속 데이터 확보 여부에 따라 조정 가능
   train: ["2018-01-01", "2022-12-31"]
