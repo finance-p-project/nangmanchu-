@@ -6,7 +6,7 @@ matplotlib
 pyyaml
 python-dotenv
 pytest
+torch        # ③④ 정책망 학습
 
 # 아래는 확정 후 주석을 푼다.
-# torch        # ③④ 정책망 학습 — 학습 프레임워크 확정 시
 # pykrx        # ① 데이터 수집 — 데이터 출처·접근 방식 확정 시
