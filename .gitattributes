@@ -1,0 +1,6 @@
+# 팀원 OS가 달라도 줄바꿈이 섞이지 않도록 저장소 기준을 LF로 통일
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.parquet binary

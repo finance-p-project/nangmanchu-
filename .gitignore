@@ -1,0 +1,34 @@
+# 환경 변수 / 비밀 값
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# 데이터: 원본·전처리 결과는 커밋하지 않는다 (폴더만 유지)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# 학습 산출물 (체크포인트, 로그)
+checkpoints/
+runs/
+logs/
+wandb/
+*.pt
+*.pth
+*.ckpt
+
+# 에디터 / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

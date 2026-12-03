@@ -1,0 +1,42 @@
+# 실험 공통 설정 (기획안 4장 "초기 구현안"의 제안값)
+# - 세 전략과 모든 담당이 이 파일 하나를 기준으로 삼는다. 코드에 수치를 직접 쓰지 않는다.
+# - TBD 항목은 데이터 점검·예비 구현 후, 평가 데이터를 보기 전에 확정하고 커밋으로 기록한다.
+# - 확정 이후 값을 바꾸면 새로운 탐색 실험으로 표시한다.
+
+universe:
+  tickers: []            # TBD: 국내 상장 보통주 10개. 학습 시작 이전 시점 기준으로 선정 후 고정
+  selection_rule: TBD    # 거래대금·업종 분포 등 선정 기준
+
+periods:                 # 연속 데이터 확보 여부에 따라 조정 가능
+  train: ["2018-01-01", "2022-12-31"]
+  valid: ["2023-01-01", "2023-12-31"]
+  test:  ["2024-01-01", "2025-12-31"]
+
+data:
+  source: TBD            # 한국거래소 정보데이터시스템 우선 검토
+  fields: [open, close, volume]
+  price_adjustment: TBD  # 시가·종가 조정 기준 일치 필수
+  include_dividends: TBD # 포함/제외 중 하나로 통일, 혼용 금지
+
+features:
+  lookback_days: 20      # 직전 20거래일 수익률·거래량 변화 + 현재 비중
+  normalization: train_only   # 정규화 계수는 학습 자료에서만 산출
+
+trading:
+  initial_cash: 10000000      # 가상자금 1,000만 원, 세 전략 동일
+  rebalance: weekly
+  rebalance_weekday: TBD      # 휴장일이면 다음 거래일 적용
+  decision_price: prev_close  # 전 거래일 종가까지의 정보로 판단
+  execution_price: next_open  # 다음 거래일 시가 체결
+  long_only: true             # 공매도·차입·레버리지 제외
+  allow_cash: false           # 1차 구현은 전액 투자, 비중 합계 100%
+  cost_one_way: 0.002         # 단순화한 총 거래비용 가정 (법정 세율 아님)
+  cost_sensitivity: [0.001, 0.003]
+
+training:
+  algorithm: TBD              # 정책경사 계열, 예비실험으로 확정
+  n_agents: 10                # 종목당 에이전트 1개, ②·③ 동일 구조
+  weight_rule: softmax        # w_i = exp(z_i) / sum_j exp(z_j)
+  reward_modes: [individual, shared]   # ② c_i / ③ sum_j c_j
+  seeds: [0, 1, 2, 3, 4]      # 최소 5개, 두 보상 방식에 동일 목록 사용
+  pilot_n_assets: 3           # 3종목 예비 환경에서 먼저 점검
