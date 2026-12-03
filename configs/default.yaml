@@ -4,8 +4,9 @@
 # - 확정 이후 값을 바꾸면 새로운 탐색 실험으로 표시한다.
 
 universe:
-  tickers: []            # TBD: 국내 상장 보통주 10개. 학습 시작 이전 시점 기준으로 선정 후 고정
-  selection_rule: TBD    # 거래대금·업종 분포 등 선정 기준
+  tickers: []            # TBD: 아래 기준으로 뽑은 10개 명단. 확정 후 고정
+  selection_rule: market_cap_top10   # 확정: 국내 시가총액 상위 10종목 (보통주)
+  selection_date: TBD    # 시가총액 순위를 매기는 기준일. 기획안 원칙은 학습 시작 이전 시점
 
 periods:                 # 연속 데이터 확보 여부에 따라 조정 가능
   train: ["2018-01-01", "2022-12-31"]
