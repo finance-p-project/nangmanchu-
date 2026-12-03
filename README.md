@@ -64,6 +64,25 @@ cp .env.example .env             # 각자 값 채우기, .env 는 커밋 금지
 - API 키, 로컬 경로, 장치(`cpu`/`cuda`) 같은 개인 환경 값은 `.env` 에 둔다.
 - `requirements.txt` 의 `torch`, `pykrx` 는 학습 프레임워크와 데이터 출처가 확정되면 주석을 푼다.
 
+## ① 데이터·관측값 모듈 실행
+
+저장소 루트에서 실행합니다. `--pilot`은 설정의 예비 실험 종목 수를 적용합니다.
+
+```bash
+python -m src.data --demo --pilot --out data/processed/demo.csv
+python -m src.data --csv data/raw/market.csv --out data/processed/market.csv
+```
+
+Yahoo Finance 수집은 `pip install yfinance` 후 `--rank-csv data/raw/rank.csv` 또는 `--yahoo`를 입력으로 사용합니다. 순위 CSV는 기준일의 KOSPI 보통주만 포함한 `ticker,market_cap` 파일이어야 합니다. `--yahoo`는 설정에 고정한 종목을 사용합니다. Yahoo 시가·종가는 배당과 분할을 자동 조정합니다.
+
+시세 CSV 열은 `date,ticker,open,close,volume`입니다. 시가와 종가의 조정 기준을 통일하고, 학습 시작 전 최소 21거래일(기본 20일 관측 기준)을 포함합니다. 중복 행, 종목별 결측, 거래량 0은 오류로 처리합니다. 전체 종목에서 빠진 날짜는 거래소 달력과 별도로 대조해야 합니다.
+
+모듈 연결 형식 제안은 아래와 같습니다.
+
+- `MarketData.from_frame(read_prices(path), count=종목수, tickers=종목순서)`는 날짜와 종목 순서, `(거래일, 종목)` 시가·종가·거래량 배열을 제공합니다. 종목 순서를 생략하면 CSV의 첫 등장 순서를 사용합니다.
+- `Observations(market, config).indices`는 `train`, `valid`, `test`별 행 번호입니다. 배열은 준비 구간까지 포함하며, 검증·평가 첫날의 직전 관측에도 앞 구간 데이터를 사용합니다.
+- `obs.at(체결일_행번호, 전일_종가_기준_비중)`은 `(관측일, 종목, 지표)`를 펼친 뒤 같은 종목 순서로 비중을 붙입니다. 지표 순서는 종가 로그수익률, `log1p(거래량)` 변화량입니다. 정규화 계수는 학습 구간 전체로 한 번 계산해 고정합니다. 기본 20일 기준 벡터 길이는 3종목 123개, 10종목 410개입니다.
+
 ## 담당 간 연결 지점
 
 각자 임시 입력으로 개발하므로, 나중에 그대로 맞물리려면 아래 형식을 먼저 합의해야 한다. 첫 회의에서 정해 이 절을 채우고, 임시 입력(샘플 주가, 가짜 관측값 등)도 이 형식에 맞춰 만든다.
