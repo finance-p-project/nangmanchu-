@@ -1,12 +1,15 @@
 """Prepare a validated price CSV and check model inputs."""
 
 import argparse
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 
 from .pipeline import DEFAULT_CONFIG, MarketData, Observations, load_config, read_prices
+from .snapshot import metadata_path, save_snapshot, verify_snapshot
 from .sources import demo_prices, rank_tickers, yahoo_prices
 
 
@@ -22,6 +25,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
+    downloading = args.yahoo or args.rank_csv is not None
     try:
         config = load_config(args.config)
         key = "pilot_n_assets" if args.pilot else "n_agents"
@@ -38,6 +42,7 @@ def main():
             tickers = tuple(f"S{i + 1:02}" for i in range(count))
             prices = demo_prices(tickers, start, end, config["training"]["seeds"][0])
         elif args.csv:
+            verify_snapshot(args.csv)
             prices = read_prices(args.csv)
         else:
             if args.rank_csv:
@@ -47,12 +52,28 @@ def main():
                 tickers = ranked
             if len(tickers) != count:
                 raise ValueError(f"Configure {count} tickers or supply a KRX ranking CSV")
+            data_config = config["data"]
+            if (data_config["source"], data_config["price_adjustment"], data_config["include_dividends"]) != (
+                "yahoo_finance", "splits_and_dividends", True
+            ):
+                raise ValueError("Yahoo download requires the dividend-adjusted Yahoo data configuration")
+            if args.out.exists() or metadata_path(args.out).exists():
+                raise ValueError("A snapshot already exists at this path. Choose a new output path")
             prices = yahoo_prices(tickers, start, end)
+            downloaded_at = datetime.now(ZoneInfo("Asia/Seoul"))
 
         market = MarketData.from_frame(prices, count=count, tickers=tickers)
         observations = Observations(market, config)
+        if metadata_path(args.out).exists():
+            raise ValueError("A snapshot already exists at this path. Choose a new output path")
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        market.to_frame().to_csv(args.out, index=False)
+        if downloading:
+            save_snapshot(
+                market.to_frame(), args.out, downloaded_at=downloaded_at,
+                data_config=data_config, tickers=market.tickers,
+            )
+        else:
+            market.to_frame().to_csv(args.out, index=False)
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"Data preparation failed: {error}\n")
 

@@ -52,12 +52,25 @@ class MarketData:
         prices = prices[prices["ticker"].isin(order)]
         panels = prices.pivot(index="date", columns="ticker", values=list(FIELDS)).sort_index()
         arrays = [panels[field].reindex(columns=order).to_numpy(dtype=float) for field in FIELDS]
+        opens, closes, volume = arrays
         for field, values in zip(FIELDS, arrays):
-            bad = np.argwhere(~np.isfinite(values) | (values <= 0))
+            invalid = values < 0 if field == "volume" else values <= 0
+            bad = np.argwhere(~np.isfinite(values) | invalid)
             if bad.size:
                 day, asset = bad[0]
-                raise ValueError(f"Missing or nonpositive {field}: {panels.index[day].date()} {order[asset]}")
-        return cls(panels.index, order, *arrays)
+                raise ValueError(f"Missing or invalid {field}: {panels.index[day].date()} {order[asset]}")
+
+        halted = volume == 0
+        if halted[0].any():
+            raise ValueError("A first-row trading halt has no preceding close")
+        marked_closes = pd.DataFrame(closes).mask(halted).ffill().to_numpy()
+        opens = np.where(halted, marked_closes, opens)
+        return cls(panels.index, order, opens, marked_closes, volume)
+
+    @property
+    def tradable(self):
+        """Per-day, per-ticker execution mask in the market array order."""
+        return self.volume > 0
 
     def to_frame(self):
         return pd.DataFrame({
@@ -88,18 +101,23 @@ class Observations:
             self.indices[name] = indices
             previous_end = end
 
+        # Carry forward the last traded volume to avoid halt/reopening spikes.
+        tradable = market.tradable
+        traded_volume = pd.DataFrame(market.volume).where(tradable).ffill().to_numpy()
         changes = np.stack([
             np.diff(np.log(market.close), axis=0),
-            np.diff(np.log1p(market.volume), axis=0),
+            np.diff(np.log1p(traded_volume), axis=0),
         ], axis=-1)
         # Each change is dated by the later close. Row zero has no prior close.
         train = changes[self.indices["train"] - 1]
         self.mean = train.mean(axis=0)
         self.scale = train.std(axis=0)
         self.scale[self.scale < 1e-8] = 1.0
+        normalized = np.clip((changes - self.mean) / self.scale, -8, 8)
+        normalized[..., 1][~tradable[1:]] = 0.0
         self.features = np.concatenate([
             np.full((1, *self.mean.shape), np.nan),
-            np.clip((changes - self.mean) / self.scale, -8, 8),
+            normalized,
         ])
 
     @property
