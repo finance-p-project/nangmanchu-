@@ -20,7 +20,7 @@
 ```python
 import torch
 
-from src.agents import StockPolicy
+from src.agents import StockPolicy, scores_to_weights
 
 tickers = ["A", "B", "C"]
 policy = StockPolicy(len(tickers), observation_dim=123, hidden_dim=4, seed=0)
@@ -28,6 +28,7 @@ optimizer = torch.optim.Adam(policy.parameters(), lr=1e-3)
 
 observations = torch.randn(5, policy.observation_dim)
 z, log_prob = policy.sample(observations)  # 각각 (5, 3)
+weights = scores_to_weights(z)  # 환경에 전달할 종목별 비중
 
 # 가짜 어드밴티지로 REINFORCE 미분 경로만 확인한다.
 advantages = torch.ones_like(log_prob)
@@ -37,7 +38,7 @@ loss.backward()
 optimizer.step()
 ```
 
-실제 환경 보상으로 어드밴티지를 구성하고 업데이트하는 일은 학습 모듈이 맡는다. 학습과 평가가 공유할 softmax 함수의 위치는 #5에서 논의 중이다. 정책망은 원시 점수까지 반환한다.
+실제 환경 보상으로 어드밴티지를 구성하고 업데이트하는 일은 학습 모듈이 맡는다. 정책망의 `sample(obs)`와 `mean(obs)`는 원시 점수를 반환하고, 학습과 평가는 각각 그 점수를 공통 함수 `scores_to_weights(z)`에 한 번 전달한다. 이 함수는 단일 `(n_assets,)` 또는 배치 `(batch_size, n_assets)`의 유한한 부동소수점 Tensor를 받아 마지막 종목 축에 softmax를 적용한다. 반환값은 입력의 형태, 종목 순서, dtype, 장치와 기존 자동미분 연결을 유지한다. NaN이나 무한대가 들어오면 `ValueError`가 발생한다.
 
 ## 체크포인트와 평가
 
@@ -49,10 +50,11 @@ restored = StockPolicy.load("policy.pt", map_location="cpu", expected_tickers=ti
 restored.eval()
 with torch.no_grad():
     scores = restored.mean(observations)
+    weights = scores_to_weights(scores)
 ```
 
 PR #9의 형식으로 저장된 체크포인트는 `expected_tickers` 없이 복원해 평균 점수를 재현할 수 있다. 이 경우 저장된 종목 순서가 없으므로, 원래 순서를 별도로 확인해 새 체크포인트의 첫 저장에 전달한다. 전처리 설정과 옵티마이저 상태는 호출자가 관리한다.
 
 ## 검증 범위
 
-저장소 루트에서 `python -m pip install -r requirements.txt`로 의존성을 설치하고 `python -m pytest -q tests/test_agents_policy.py`를 실행한다. 3종목과 10종목의 단일·배치 출력, 종목별 로그확률, 가짜 어드밴티지로 평균 정책망과 표준편차에 전달되는 기울기, 체크포인트 복원과 종목 순서 불일치 검출을 확인한다. 실제 강화학습의 학습 동작과 투자 성과는 별도 검증이 필요하다.
+저장소 루트에서 `python -m pip install -r requirements.txt`로 의존성을 설치하고 `python -m pytest -q tests/test_agents_policy.py tests/test_agents_weights.py`를 실행한다. 3종목과 10종목의 단일·배치 정책망 출력과 기울기, 체크포인트 복원과 종목 순서 검증, 비중의 합과 음수 여부, 큰 점수에서의 안정성, 비중에서 입력 점수로 전달되는 기울기를 확인한다. 실제 강화학습의 학습 동작과 투자 성과는 별도 검증이 필요하다.
