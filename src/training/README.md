@@ -1,0 +1,78 @@
+# 학습·업데이트 모듈
+
+종목별 에이전트를 REINFORCE로 학습한다. 개별 보상 전략과 공동 보상 전략은 **같은 코드**를 쓰고, `agent_rewards` 에 넘기는 `mode` 하나만 다르다.
+
+| mode | 에이전트 i가 받는 보상 |
+| --- | --- |
+| `individual` | `c_i` — 환경이 돌려준 종목별 기여도 그대로 |
+| `shared` | `Σ c_j` — 포트폴리오 순수익률을 모든 에이전트에게 |
+
+## 한 번의 업데이트
+
+1. 학습 구간에서 길이 `episode_days` 의 연속 구간을 `episodes_per_update` 개 뽑는다. 구간은 시드로 정해지므로 두 mode가 같은 구간을 같은 순서로 본다.
+2. 구간마다 환경을 만들어 끝까지 실행한다: 관측값 → `policy.sample` → `scores_to_weights` → `env.step`.
+3. 기여도를 mode에 따라 에이전트별 보상으로 바꾸고, 할인 수익 `G_t = r_t + gamma · G_{t+1}` 을 구한다.
+4. 에이전트별로 평균 0, 표준편차 1로 맞춘다. 공동 보상은 10종목 합이라 개별 보상보다 값이 크지만, 이 단계에서 두 mode의 업데이트 크기가 같아진다.
+5. 손실 `-mean(log_prob · 어드밴티지)` 로 Adam 한 스텝. 에이전트 i의 정책망과 `log_std[i]` 에는 i열의 어드밴티지만 전달된다.
+
+`eval_every` 번마다 검증 구간을 평균 점수(`policy.mean`)로 한 번 실행해 누적수익률과 MDD를 기록한다. 누적수익률이 가장 높은 모델을 `best.pt` 로 저장하고, 같으면 MDD가 낮은 쪽, 그래도 같으면 앞선 쪽을 고른다.
+
+## 데모 실행
+
+실제 주가 없이 학습 과정만 확인한다. 첫 번째 종목만 오르는 가짜 시장이라, 학습이 되면 그 종목의 비중이 올라간다.
+
+```bash
+python -m src.training --demo --pilot --mode shared --seed 0 --rebalance-weekday 2
+python -m src.training --demo --pilot --mode individual --seed 0 --rebalance-weekday 2
+```
+
+`--pilot` 은 3종목, 생략하면 10종목이다. 결과는 `results/demo/`, `checkpoints/demo/` 에 쓰며 둘 다 git에 올라가지 않는다. `configs/default.yaml` 의 `rebalance_weekday` 가 확정되면 `--rebalance-weekday` 는 생략한다. 3종목 기본 설정(300회)은 CPU에서 몇 분 걸린다. 빨리 보려면 `--iterations 50` 을 붙인다.
+
+## 코드에서 호출하기
+
+```python
+from src.agents import StockPolicy
+from src.env import PortfolioEnv
+from src.training import TrainSettings, run_paths, train
+
+settings = TrainSettings.from_config(config["training"], mode="individual", seed=0)
+
+def env_factory(rows):
+    return PortfolioEnv(market, config["trading"], period_indices=rows, observation_at=observation_at)
+
+policy = StockPolicy(len(tickers), observation_dim, settings.hidden_dim, seed=settings.seed)
+run_dir, checkpoint_dir = run_paths(settings.mode, settings.seed)
+log, validation, best = train(
+    policy, env_factory, train_rows, settings,
+    tickers=tickers, valid_rows=valid_rows,
+    run_dir=run_dir, checkpoint_dir=checkpoint_dir, config_snapshot=config,
+)
+```
+
+- `env_factory(rows)` 는 연속된 시장 행 번호를 받아 새 환경을 돌려주는 함수다. 학습 구간의 일부와 검증 구간 전체에 대해 호출된다.
+- 관측값은 환경이 돌려준 NumPy 배열을 학습 코드가 정책망의 dtype(float32)으로 바꿔 넣는다.
+- 데이터 모듈(#8)이 머지되면 `market`, `observation_at=Observations.at`, `observation_dim=Observations.size`, `train_rows`/`valid_rows = Observations.indices[...]` 를 그대로 연결한다. 최종 평가 구간은 학습 코드에서 쓰지 않는다.
+
+## 산출물
+
+| 파일 | 내용 |
+| --- | --- |
+| `results/train/{mode}/seed{n}/log.csv` | 업데이트 1회당 한 줄: `iteration`, `episode_return`, `reward_mean_agent_0..`, `weight_mean_0..`, `policy_loss`, `grad_norm` |
+| `results/train/{mode}/seed{n}/validation.csv` | `iteration`, `val_cumulative_return`, `val_mdd` |
+| `results/train/{mode}/seed{n}/config.yaml` | 실행에 쓴 설정 사본, 종목 순서, 모델 선택 기준과 선택된 iteration(`model_selection`) |
+| `checkpoints/{mode}/seed{n}/best.pt`, `final.pt` | 검증으로 선택한 모델과 마지막 업데이트 모델. 종목 순서 포함 |
+
+`episode_return` 과 `weight_mean` 은 탐색 잡음이 섞인 학습 중 값이다. 전략의 성과는 `validation.csv` 와 평가 모듈의 결과로 본다.
+
+## 설정
+
+`configs/default.yaml` 의 `training` 항목에서 읽는다. `algorithm`, `advantage_normalization`, `hidden_dim`, `learning_rate`, `gamma`, `iterations`, `episodes_per_update`, `episode_days`, `eval_every` 는 **예비값**이며 #6 에서 확정한다.
+
+- `gamma` 의 예비값은 0이다. 에이전트의 행동은 주가를 바꾸지 못하고 매주 목표 비중을 새로 정하므로, 한 행동의 영향은 거의 그 구간의 손익과 거래비용에 담긴다. 먼 구간의 보상을 더하면 잡음이 더 많이 들어온다.
+- 탐색 표준편차는 정책망의 `log_std` 초기값(0, 즉 표준편차 1)을 그대로 쓴다. 초기값과 범위 제한은 아직 정하지 않았다.
+
+## 검증 범위
+
+`python -m pytest -q tests/test_training.py` 로 다음을 확인한다. 보상 mode별 변환, 할인 수익과 표준화, 에피소드 수익률·일별 자산이 환경 회계와 일치하는지, 에이전트 i의 기울기가 i열 보상에서만 오는지, 가짜 시장에서 두 mode 모두 오르는 종목의 비중이 커지는지, 같은 시드의 재현성과 첫 업데이트 전 두 mode의 궤적 일치, 산출물 경로와 열 이름, 모델 선택 규칙.
+
+실제 주가로 학습한 결과와 투자 성과는 아직 검증하지 않았다.
