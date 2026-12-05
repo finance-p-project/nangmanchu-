@@ -6,6 +6,7 @@ matplotlib
 pyyaml
 python-dotenv
 pytest
+yfinance
 torch        # ③④ 정책망 학습
 
 # 아래는 확정 후 주석을 푼다.
