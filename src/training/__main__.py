@@ -65,7 +65,7 @@ def main():
     run_dir, checkpoint_dir = run_paths(
         args.mode, args.seed, results_dir=args.results_dir, checkpoint_dir=args.checkpoint_dir
     )
-    log, validation = train(
+    log, _, best = train(
         policy,
         env_factory,
         rows["train"],
@@ -81,10 +81,9 @@ def main():
     weights = tail[[f"weight_mean_{i}" for i in range(n_assets)]].mean().round(3).tolist()
     print(f"mode={args.mode} seed={args.seed} assets={n_assets} iterations={len(log)}")
     print(f"mean target weights over the last {len(tail)} iterations: {weights}")
-    if len(validation):
-        chosen = validation[validation["selected"]].iloc[0]
-        print(f"best validation: iteration {int(chosen['iteration'])}, "
-              f"return {chosen['cumulative_return']:.4f}, mdd {chosen['mdd']:.4f}")
+    if best is not None:
+        print(f"best validation: iteration {best['iteration']}, "
+              f"return {best['val_cumulative_return']:.4f}, mdd {best['val_mdd']:.4f}")
     print(f"log: {run_dir / 'log.csv'}")
     print(f"checkpoints: {checkpoint_dir}")
 

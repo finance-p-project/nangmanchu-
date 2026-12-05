@@ -42,7 +42,7 @@ def env_factory(rows):
 
 policy = StockPolicy(len(tickers), observation_dim, settings.hidden_dim, seed=settings.seed)
 run_dir, checkpoint_dir = run_paths(settings.mode, settings.seed)
-log, validation = train(
+log, validation, best = train(
     policy, env_factory, train_rows, settings,
     tickers=tickers, valid_rows=valid_rows,
     run_dir=run_dir, checkpoint_dir=checkpoint_dir, config_snapshot=config,
@@ -58,9 +58,9 @@ log, validation = train(
 | 파일 | 내용 |
 | --- | --- |
 | `results/train/{mode}/seed{n}/log.csv` | 업데이트 1회당 한 줄: `iteration`, `episode_return`, `reward_mean_agent_0..`, `weight_mean_0..`, `policy_loss`, `grad_norm` |
-| `results/train/{mode}/seed{n}/validation.csv` | `iteration`, `cumulative_return`, `mdd`, `selected` |
-| `results/train/{mode}/seed{n}/config.yaml` | 실행에 쓴 설정 사본과 종목 순서 |
-| `checkpoints/{mode}/seed{n}/best.pt`, `final.pt` | 종목 순서가 들어 있는 정책망 체크포인트 |
+| `results/train/{mode}/seed{n}/validation.csv` | `iteration`, `val_cumulative_return`, `val_mdd` |
+| `results/train/{mode}/seed{n}/config.yaml` | 실행에 쓴 설정 사본, 종목 순서, 모델 선택 기준과 선택된 iteration(`model_selection`) |
+| `checkpoints/{mode}/seed{n}/best.pt`, `final.pt` | 검증으로 선택한 모델과 마지막 업데이트 모델. 종목 순서 포함 |
 
 `episode_return` 과 `weight_mean` 은 탐색 잡음이 섞인 학습 중 값이다. 전략의 성과는 `validation.csv` 와 평가 모듈의 결과로 본다.
 

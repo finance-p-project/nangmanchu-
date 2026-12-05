@@ -18,6 +18,8 @@ from src.agents import scores_to_weights
 from .rewards import MODES, agent_rewards, discounted_returns, standardize_per_agent
 
 MIN_EPISODE_DAYS = 10  # Two trading weeks always contain a scheduled rebalance.
+VALIDATION_COLUMNS = ["iteration", "val_cumulative_return", "val_mdd"]
+SELECTION_RULE = "max val_cumulative_return, then min val_mdd, then earliest iteration"
 
 
 @dataclass(frozen=True)
@@ -123,9 +125,13 @@ def is_better(candidate, best):
     """Higher validation return wins, then lower drawdown, then the earlier iteration."""
     if best is None:
         return True
-    return (candidate["cumulative_return"], -candidate["mdd"]) > (
-        best["cumulative_return"], -best["mdd"]
+    return (candidate["val_cumulative_return"], -candidate["val_mdd"]) > (
+        best["val_cumulative_return"], -best["val_mdd"]
     )
+
+
+def _write_yaml(path, content):
+    path.write_text(yaml.safe_dump(content, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
 def run_paths(mode, seed, *, results_dir="results", checkpoint_dir="checkpoints"):
@@ -146,7 +152,9 @@ def train(
     checkpoint_dir=None,
     config_snapshot=None,
 ):
-    """Train ``policy`` in place and return ``(log, validation)`` data frames.
+    """Train ``policy`` in place and return ``(log, validation, best)``.
+
+    ``best`` is the selected validation row as a dict, or None without validation.
 
     env_factory(rows) must build a fresh environment over the contiguous market ``rows``.
     Episode windows come from a NumPy generator seeded with ``settings.seed``, so both
@@ -165,9 +173,7 @@ def train(
         run_dir = Path(run_dir)
         run_dir.mkdir(parents=True, exist_ok=True)
         snapshot = {"run": asdict(settings), "tickers": list(tickers), **(config_snapshot or {})}
-        (run_dir / "config.yaml").write_text(
-            yaml.safe_dump(snapshot, allow_unicode=True, sort_keys=False), encoding="utf-8"
-        )
+        _write_yaml(run_dir / "config.yaml", snapshot)
     if checkpoint_dir is not None:
         checkpoint_dir = Path(checkpoint_dir)
         checkpoint_dir.mkdir(parents=True, exist_ok=True)
@@ -206,8 +212,8 @@ def train(
             episode = rollout(env_factory(np.asarray(valid_rows)), policy, explore=False)
             result = {
                 "iteration": iteration,
-                "cumulative_return": episode.total_return,
-                "mdd": episode.max_drawdown,
+                "val_cumulative_return": episode.total_return,
+                "val_mdd": episode.max_drawdown,
             }
             validation.append(result)
             if is_better(result, best):
@@ -218,10 +224,11 @@ def train(
     if checkpoint_dir is not None:
         policy.save(checkpoint_dir / "final.pt", tickers=tickers)
     log = pd.DataFrame(log)
-    validation = pd.DataFrame(validation, columns=["iteration", "cumulative_return", "mdd"])
-    validation["selected"] = validation["iteration"] == (best["iteration"] if best else -1)
+    validation = pd.DataFrame(validation, columns=VALIDATION_COLUMNS)
     if run_dir is not None:
         log.to_csv(run_dir / "log.csv", index=False)
         if valid_rows is not None:
             validation.to_csv(run_dir / "validation.csv", index=False)
-    return log, validation
+            snapshot["model_selection"] = {"rule": SELECTION_RULE, "selected_iteration": best["iteration"]}
+            _write_yaml(run_dir / "config.yaml", snapshot)
+    return log, validation, best

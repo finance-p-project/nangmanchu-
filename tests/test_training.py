@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import torch
+import yaml
 
 from src.agents import StockPolicy
 from src.env import PortfolioEnv
@@ -52,11 +53,11 @@ def env_factory(market):
 def run(market, env_factory, mode, **overrides):
     policy = StockPolicy(N_ASSETS, N_ASSETS, 4, seed=0)
     rows = np.arange(len(market.dates))
-    log, validation = train(
+    log, validation, best = train(
         policy, env_factory, rows[:300], make_settings(mode, **overrides),
         tickers=market.tickers, valid_rows=rows[300:],
     )
-    return policy, log, validation
+    return policy, log, validation, best
 
 
 def test_reward_modes_differ_only_in_what_each_agent_receives():
@@ -138,7 +139,7 @@ def test_each_agent_is_updated_only_by_its_own_reward(market, env_factory):
 
 @pytest.mark.parametrize("mode", ["shared", "individual"])
 def test_training_moves_weight_to_the_rising_asset(market, env_factory, mode):
-    policy, log, validation = run(market, env_factory, mode)
+    policy, log, validation, best = run(market, env_factory, mode)
 
     assert log["weight_mean_0"].tail(5).mean() > 0.6
     assert log["weight_mean_0"].tail(5).mean() > log["weight_mean_0"].iloc[0] + 0.2
@@ -147,13 +148,15 @@ def test_training_moves_weight_to_the_rising_asset(market, env_factory, mode):
     assert learned.weights[:, 0].mean() > 0.6
     assert np.isfinite(log.to_numpy()).all()
     assert validation["iteration"].tolist() == [10, 20, 30, 40]
-    assert validation["selected"].sum() == 1
+    top = validation.sort_values(["val_cumulative_return", "val_mdd", "iteration"],
+                                 ascending=[False, True, True]).iloc[0]
+    assert best["iteration"] == top["iteration"]
 
 
 def test_same_seed_reproduces_and_modes_share_the_first_trajectory(market, env_factory):
-    _, first, _ = run(market, env_factory, "shared", iterations=3)
-    _, again, _ = run(market, env_factory, "shared", iterations=3)
-    _, individual, _ = run(market, env_factory, "individual", iterations=3)
+    first = run(market, env_factory, "shared", iterations=3)[1]
+    again = run(market, env_factory, "shared", iterations=3)[1]
+    individual = run(market, env_factory, "individual", iterations=3)[1]
 
     pd.testing.assert_frame_equal(first, again)
     # Before the first update both modes act identically: same policy, windows and noise.
@@ -161,7 +164,7 @@ def test_same_seed_reproduces_and_modes_share_the_first_trajectory(market, env_f
     pd.testing.assert_series_equal(first.loc[0, ["episode_return", *weights]],
                                    individual.loc[0, ["episode_return", *weights]])
     assert first.loc[0, "reward_mean_agent_0"] != individual.loc[0, "reward_mean_agent_0"]
-    _, other_seed, _ = run(market, env_factory, "shared", iterations=3, seed=1)
+    other_seed = run(market, env_factory, "shared", iterations=3, seed=1)[1]
     assert first.loc[0, "episode_return"] != other_seed.loc[0, "episode_return"]
 
 
@@ -175,7 +178,7 @@ def test_outputs_follow_the_agreed_layout(market, env_factory, tmp_path):
     policy = StockPolicy(N_ASSETS, N_ASSETS, 4, seed=3)
     rows = np.arange(len(market.dates))
     settings = make_settings("individual", seed=3, iterations=4, eval_every=2)
-    log, validation = train(
+    log, validation, best = train(
         policy, env_factory, rows[:300], settings, tickers=market.tickers, valid_rows=rows[300:],
         run_dir=run_dir, checkpoint_dir=checkpoint_dir, config_snapshot={"source": "test"},
     )
@@ -189,9 +192,13 @@ def test_outputs_follow_the_agreed_layout(market, env_factory, tmp_path):
     ]
     assert saved["iteration"].tolist() == [1, 2, 3, 4]
     saved_validation = pd.read_csv(run_dir / "validation.csv")
-    assert list(saved_validation.columns) == ["iteration", "cumulative_return", "mdd", "selected"]
+    assert list(saved_validation.columns) == ["iteration", "val_cumulative_return", "val_mdd"]
     assert saved_validation["iteration"].tolist() == [2, 4]
-    assert "mode: individual" in (run_dir / "config.yaml").read_text(encoding="utf-8")
+    saved_config = yaml.safe_load((run_dir / "config.yaml").read_text(encoding="utf-8"))
+    assert saved_config["run"]["mode"] == "individual"
+    assert saved_config["tickers"] == list(market.tickers)
+    assert saved_config["model_selection"]["selected_iteration"] == best["iteration"]
+    assert "val_cumulative_return" in saved_config["model_selection"]["rule"]
 
     final = StockPolicy.load(checkpoint_dir / "final.pt", expected_tickers=market.tickers)
     observation = torch.rand(N_ASSETS)
@@ -203,12 +210,15 @@ def test_outputs_follow_the_agreed_layout(market, env_factory, tmp_path):
 
 
 def test_model_selection_and_settings_validation():
-    best = {"iteration": 10, "cumulative_return": 0.10, "mdd": 0.05}
+    def row(iteration, value, mdd):
+        return {"iteration": iteration, "val_cumulative_return": value, "val_mdd": mdd}
+
+    best = row(10, 0.10, 0.05)
     assert is_better(best, None)
-    assert is_better({"iteration": 20, "cumulative_return": 0.11, "mdd": 0.30}, best)
-    assert is_better({"iteration": 20, "cumulative_return": 0.10, "mdd": 0.04}, best)
-    assert not is_better({"iteration": 20, "cumulative_return": 0.10, "mdd": 0.05}, best)
-    assert not is_better({"iteration": 20, "cumulative_return": 0.09, "mdd": 0.01}, best)
+    assert is_better(row(20, 0.11, 0.30), best)
+    assert is_better(row(20, 0.10, 0.04), best)
+    assert not is_better(row(20, 0.10, 0.05), best)
+    assert not is_better(row(20, 0.09, 0.01), best)
 
     for bad in ({"mode": "central"}, {"gamma": 1.5}, {"episode_days": 5}, {"iterations": 0}):
         with pytest.raises(ValueError):
