@@ -323,3 +323,64 @@ def test_save_results_and_plots(tmp_path):
     for path in paths:
         assert path.is_file()
         assert path.stat().st_size > 0
+
+
+
+
+def test_policy_training_state_restored():
+    policy = StockPolicy(3, 3, 4, seed=0)
+
+    # Restore training mode after evaluation.
+    policy.train()
+
+    backtest_policy(make_env(), policy)
+
+    assert policy.training is True
+
+    # Preserve eval mode if already in eval mode.
+    policy.eval()
+
+    backtest_policy(make_env(), policy)
+
+    assert policy.training is False
+
+
+def test_policy_training_state_restored_on_error(monkeypatch):
+    policy = StockPolicy(3, 3, 4, seed=0)
+    policy.train()
+
+    def failing_mean(obs):
+        assert policy.training is False
+        raise RuntimeError("Evaluation failed")
+
+    monkeypatch.setattr(policy, "mean", failing_mean)
+
+    with pytest.raises(RuntimeError, match="Evaluation failed"):
+        backtest_policy(make_env(), policy)
+
+    assert policy.training is True
+
+
+def test_policy_ticker_order_mismatch():
+    policy = StockPolicy(3, 3, 4, seed=0)
+
+    env = make_env()
+
+    policy.tickers = tuple(reversed(env.tickers))
+
+    with pytest.raises(ValueError, match="ticker order"):
+        backtest_policy(env, policy)
+
+
+def test_policy_ticker_order_match():
+    policy = StockPolicy(3, 3, 4, seed=0)
+
+    env = make_env()
+
+    policy.tickers = tuple(env.tickers)
+
+    initial, equity, trades = backtest_policy(env, policy)
+
+    assert initial == 303
+    assert len(equity) == 4
+    assert len(trades) == 2

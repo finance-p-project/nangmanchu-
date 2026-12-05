@@ -11,9 +11,7 @@ from .metrics import evaluate_backtest
 
 
 def make_policy_strategy(policy):
-    """Create a deterministic evaluation strategy."""
-
-    policy.eval()
+    """Create a deterministic strategy for a policy in eval mode."""
 
     parameter = next(policy.parameters())
 
@@ -34,15 +32,32 @@ def make_policy_strategy(policy):
 
 
 def backtest_policy(env, policy, *, period_dates=None):
-    """Backtest an already loaded policy."""
+    """Backtest a policy and restore its original training state."""
 
-    strategy = make_policy_strategy(policy)
+    # Validate ticker order when available.
+    if policy.tickers is not None:
+        if tuple(policy.tickers) != tuple(env.tickers):
+            raise ValueError(
+                "Policy ticker order does not match environment tickers."
+            )
 
-    return backtest(
-        env,
-        strategy,
-        period_dates=period_dates,
-    )
+    # Preserve the original training state.
+    was_training = policy.training
+
+    try:
+        policy.eval()
+
+        strategy = make_policy_strategy(policy)
+
+        return backtest(
+            env,
+            strategy,
+            period_dates=period_dates,
+        )
+
+    finally:
+        policy.train(was_training)
+
 
 
 def backtest_checkpoint(
