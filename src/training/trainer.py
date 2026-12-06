@@ -14,6 +14,7 @@ import torch
 import yaml
 
 from src.agents import scores_to_weights
+from src.evaluation import backtest_policy, evaluate_backtest
 
 from .rewards import MODES, agent_rewards, discounted_returns, standardize_per_agent
 
@@ -208,12 +209,16 @@ def train(
 
         last = iteration == settings.iterations
         if valid_rows is not None and (iteration % settings.eval_every == 0 or last):
-            policy.eval()
-            episode = rollout(env_factory(np.asarray(valid_rows)), policy, explore=False)
+            # Same backtest and metrics as the final evaluation (#7); restores train mode.
+            # period_dates records the days before the first rebalance as initial cash.
+            valid_env = env_factory(np.asarray(valid_rows))
+            metrics = evaluate_backtest(*backtest_policy(
+                valid_env, policy, period_dates=valid_env.dates[np.asarray(valid_rows)]
+            ))
             result = {
                 "iteration": iteration,
-                "val_cumulative_return": episode.total_return,
-                "val_mdd": episode.max_drawdown,
+                "val_cumulative_return": metrics["cumulative_return"],
+                "val_mdd": metrics["mdd"],
             }
             validation.append(result)
             if is_better(result, best):
