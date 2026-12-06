@@ -15,10 +15,10 @@ periods:                 # 연속 데이터 확보 여부에 따라 조정 가�
   test:  ["2024-01-01", "2025-12-31"]
 
 data:
-  source: TBD            # 한국거래소 정보데이터시스템 우선 검토
+  source: yahoo_finance  # 시세 출처. 종목 선정용 순위는 KRX 사용
   fields: [open, close, volume]
-  price_adjustment: TBD  # 시가·종가 조정 기준 일치 필수
-  include_dividends: TBD # 포함/제외 중 하나로 통일, 혼용 금지
+  price_adjustment: splits_and_dividends  # 조정 시가·종가 사용
+  include_dividends: true  # Yahoo auto_adjust=True
 
 features:
   lookback_days: 20      # 직전 20거래일 수익률·거래량 변화 + 현재 비중
