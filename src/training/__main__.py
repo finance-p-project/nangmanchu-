@@ -21,10 +21,19 @@ from .trainer import TrainSettings, run_paths, train
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "default.yaml"
 
 
-def load_market(path, n_assets, configured_tickers):
-    """Read a data-module CSV in the configured ticker order (first n_assets)."""
+TRAINING_PERIODS = ("train", "valid")
+
+
+def load_market(path, n_assets, configured_tickers, *, end=None):
+    """Read a data-module CSV in the configured ticker order (first n_assets).
+
+    The checksum covers the whole file. With ``end`` only rows up to that date are
+    checked and kept, so later evaluation prices cannot stop a training run.
+    """
     verify_snapshot(path)
     prices = read_prices(path)
+    if end is not None:
+        prices = prices[pd.to_datetime(prices["date"]) <= pd.Timestamp(end)]
     tickers = tuple(str(ticker) for ticker in configured_tickers or ())
     if not tickers:
         # Fall back to the CSV order, as MarketData does without a ticker list.
@@ -73,8 +82,11 @@ def main():
         snapshot = {"source": "demo"}
     else:
         try:
-            market = load_market(args.prices, n_assets, config["universe"]["tickers"])
-            observations = Observations(market, config)
+            # Training needs the lookback rows before train through the end of valid.
+            market = load_market(
+                args.prices, n_assets, config["universe"]["tickers"], end=periods["valid"][1]
+            )
+            observations = Observations(market, config, periods=TRAINING_PERIODS)
         except (OSError, ValueError, KeyError) as error:
             parser.exit(1, f"Could not prepare market data: {error}\n")
         rows = observations.indices

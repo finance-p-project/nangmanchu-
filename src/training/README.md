@@ -28,6 +28,7 @@ python -m src.training --prices data/raw/market_YYYY-MM-DD.csv --mode shared --s
 ```
 
 - 관측값은 `Observations.at`(10종목 410차원, 3종목 123차원)이고, 학습·검증 구간은 `Observations.indices` 의 `train`, `valid` 행이다. 평가 구간(`test`)은 학습 코드에서 쓰지 않는다.
+- CSV 전체의 체크섬을 먼저 확인한 뒤, 검증 종료일까지의 행만 읽어 검사한다. 학습 시작 전 관측 준비 구간(20거래일)은 포함된다. 그래서 검증 종료일까지만 담은 CSV로도 실행되고, 평가 구간 시세에 결측이 있어도 학습은 멈추지 않는다.
 - 결과는 `results/train/{mode}/seed{n}/`, 모델은 `checkpoints/{mode}/seed{n}/` 에 쓰며 둘 다 git에 올라가지 않는다. 모델은 공유 드라이브로 전달한다.
 - `config.yaml` 에 사용한 시세 파일 경로, 기간, 실제로 적용한 재조정 요일을 남긴다.
 - `rebalance_weekday` 가 설정에 없으면(`TBD`) 실행 전에 멈춘다. 확정 전에는 `--rebalance-weekday 2` 를 붙인다.

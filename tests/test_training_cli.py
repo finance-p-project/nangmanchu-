@@ -76,3 +76,36 @@ def test_unset_rebalance_weekday_is_reported(setup, monkeypatch):
     with pytest.raises(SystemExit) as stopped:
         main()
     assert stopped.value.code == 1
+
+
+def run_individual(tmp_path, prices_path, config_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", [
+        "train", "--prices", str(prices_path), "--config", str(config_path),
+        "--pilot", "--mode", "individual", "--seed", "0", "--iterations", "2",
+        "--results-dir", str(tmp_path / "results"), "--checkpoint-dir", str(tmp_path / "checkpoints"),
+    ])
+    main()
+    return pd.read_csv(tmp_path / "results" / "train" / "individual" / "seed0" / "validation.csv")
+
+
+def test_training_reads_prices_only_through_the_validation_end(setup, monkeypatch):
+    tmp_path, prices_path, config_path = setup
+    expected = run_individual(tmp_path / "full", prices_path, config_path, monkeypatch)
+    prices = pd.read_csv(prices_path, dtype={"ticker": str})
+
+    # A CSV that stops at the validation end has no test rows.
+    short_path = tmp_path / "short.csv"
+    prices[prices["date"] <= "2021-10-31"].to_csv(short_path, index=False)
+    short = run_individual(tmp_path / "short", short_path, config_path, monkeypatch)
+
+    # A missing open inside the test period is left to the evaluation data check.
+    gap_path = tmp_path / "gap.csv"
+    gap = prices.copy()
+    gap.loc[gap["date"] == "2021-12-15", "open"] = float("nan")
+    gap.to_csv(gap_path, index=False)
+    with pytest.raises(ValueError):
+        load_market(gap_path, 2, TICKERS)
+    with_gap = run_individual(tmp_path / "gap", gap_path, config_path, monkeypatch)
+
+    pd.testing.assert_frame_equal(short, expected)
+    pd.testing.assert_frame_equal(with_gap, expected)
