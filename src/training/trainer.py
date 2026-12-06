@@ -178,6 +178,9 @@ def train(
         checkpoint_dir = Path(checkpoint_dir)
         checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
+    # Apply the policy's configured log_std bounds before the first sample (also when
+    # resuming from a checkpoint) and after every update. A no-op without bounds.
+    policy.project_log_std_()
     log, validation, best = [], [], None
     for iteration in range(1, settings.iterations + 1):
         policy.train()
@@ -194,6 +197,7 @@ def train(
         loss.backward()
         grad_norm = torch.nn.utils.clip_grad_norm_(policy.parameters(), float("inf"))
         optimizer.step()
+        policy.project_log_std_()
 
         rewards = np.concatenate([agent_rewards(e.contributions, settings.mode) for e in episodes])
         weights = np.concatenate([e.weights for e in episodes])
