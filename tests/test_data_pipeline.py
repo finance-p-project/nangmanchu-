@@ -114,3 +114,18 @@ def test_snapshot_cannot_be_overwritten_and_detects_changes(sample, tmp_path):
         original.write("\n")
     with pytest.raises(ValueError, match="checksum"):
         verify_snapshot(path)
+
+
+def test_observations_can_check_only_the_training_periods(sample):
+    prices, config = sample
+    # Prices that stop at the validation end have no test rows.
+    market = MarketData.from_frame(prices[pd.to_datetime(prices["date"]) <= "2024-01-26"], count=2)
+    with pytest.raises(ValueError, match="test"):
+        Observations(market, config)
+    observations = Observations(market, config, periods=("train", "valid"))
+    assert set(observations.indices) == {"train", "valid"}
+    full = Observations(MarketData.from_frame(prices, count=2), config)
+    np.testing.assert_array_equal(observations.indices["valid"], full.indices["valid"])
+    for periods in (("valid",), ("valid", "train")):
+        with pytest.raises(ValueError):
+            Observations(market, config, periods=periods)

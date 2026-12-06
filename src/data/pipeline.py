@@ -81,15 +81,19 @@ class MarketData:
 
 
 class Observations:
-    def __init__(self, market, config):
+    def __init__(self, market, config, *, periods=PERIODS):
+        """``periods`` limits the checked periods, e.g. ("train", "valid") for training."""
         self.market = market
         self.lookback = int(config["features"]["lookback_days"])
         if self.lookback < 1 or config["features"]["normalization"] != "train_only":
             raise ValueError("Expected a positive lookback and train_only normalization")
+        periods = tuple(periods)
+        if "train" not in periods or periods != tuple(name for name in PERIODS if name in periods):
+            raise ValueError(f"periods must include train and follow the order {PERIODS}")
 
         self.indices = {}
         previous_end = None
-        for name in PERIODS:
+        for name in periods:
             start, end = map(pd.Timestamp, config["periods"][name])
             if start > end or (previous_end is not None and start <= previous_end):
                 raise ValueError("Periods must be ordered and nonoverlapping")
