@@ -32,3 +32,6 @@ wandb/
 .idea/
 .DS_Store
 Thumbs.db
+
+# 데모 학습 결과 (python -m src.training --demo)
+results/demo/
