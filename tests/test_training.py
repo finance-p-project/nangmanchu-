@@ -206,7 +206,11 @@ def test_outputs_follow_the_agreed_layout(market, env_factory, tmp_path):
     with torch.no_grad():
         assert torch.equal(final.mean(observation), policy.mean(observation))
     # The recorded validation of best.pt is what the evaluation module reports for it.
-    selected = evaluate_checkpoint(env_factory(rows[300:]), checkpoint_dir / "best.pt")[0]
+    valid_env = env_factory(rows[300:])
+    selected, equity, _ = evaluate_checkpoint(
+        valid_env, checkpoint_dir / "best.pt", period_dates=valid_env.dates[rows[300:]]
+    )
+    assert equity.index.equals(valid_env.dates[rows[300:]])
     assert selected["cumulative_return"] == pytest.approx(best["val_cumulative_return"], abs=1e-12)
     assert selected["mdd"] == pytest.approx(best["val_mdd"], abs=1e-12)
     with pytest.raises(ValueError):

@@ -210,7 +210,11 @@ def train(
         last = iteration == settings.iterations
         if valid_rows is not None and (iteration % settings.eval_every == 0 or last):
             # Same backtest and metrics as the final evaluation (#7); restores train mode.
-            metrics = evaluate_backtest(*backtest_policy(env_factory(np.asarray(valid_rows)), policy))
+            # period_dates records the days before the first rebalance as initial cash.
+            valid_env = env_factory(np.asarray(valid_rows))
+            metrics = evaluate_backtest(*backtest_policy(
+                valid_env, policy, period_dates=valid_env.dates[np.asarray(valid_rows)]
+            ))
             result = {
                 "iteration": iteration,
                 "val_cumulative_return": metrics["cumulative_return"],
