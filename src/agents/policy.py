@@ -109,16 +109,16 @@ class StockPolicy(nn.Module):
         """Return deterministic scores in agent order."""
         return self(observation)
 
+    @torch.no_grad()
+    def project_log_std_(self) -> None:
+        """Apply configured bounds in place before rollout and after optimizer steps."""
+        if self.log_std_min is not None or self.log_std_max is not None:
+            self.log_std.clamp_(min=self.log_std_min, max=self.log_std_max)
+
     def sample(self, observation: Tensor) -> tuple[Tensor, Tensor]:
         """Return sampled scores and their per-agent log probabilities."""
         means = self.mean(observation)
-        log_std = self.log_std
-        # Use constant branches at the limits to define the boundary gradient.
-        if self.log_std_min is not None:
-            log_std = torch.where(log_std <= self.log_std_min, self.log_std_min, log_std)
-        if self.log_std_max is not None:
-            log_std = torch.where(log_std >= self.log_std_max, self.log_std_max, log_std)
-        std = log_std.exp()
+        std = self.log_std.exp()
         variance = std.square()
         if not (torch.isfinite(variance) & (variance > 0)).all():
             raise FloatingPointError("Policy variances must be finite and positive.")
