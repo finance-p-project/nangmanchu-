@@ -232,3 +232,35 @@ def test_model_selection_and_settings_validation():
     assert (settings.iterations, settings.episode_days, settings.seed) == (5, None, 2)
     with pytest.raises(ValueError):
         TrainSettings.from_config({**training, "algorithm": "TBD"}, mode="shared", seed=0)
+
+
+def test_log_std_bounds_hold_before_sampling_and_after_every_update(market, env_factory):
+    bounds = dict(log_std_min=-0.5, log_std_max=0.25)
+    rows = np.arange(len(market.dates))
+    settings = make_settings("individual", iterations=5, learning_rate=0.5)
+
+    # A resumed policy whose stored log_std is outside the bounds is projected first.
+    policy = StockPolicy(N_ASSETS, N_ASSETS, 4, seed=0, **bounds)
+    with torch.no_grad():
+        policy.log_std.copy_(torch.tensor([3.0, -3.0, 0.0]))
+    seen = []
+    sample = policy.sample
+
+    def recording_sample(observation):
+        seen.append(policy.log_std.detach().clone())
+        return sample(observation)
+
+    policy.sample = recording_sample
+    train(policy, env_factory, rows[:300], settings, tickers=market.tickers)
+
+    assert torch.equal(seen[0], torch.tensor([0.25, -0.5, 0.0]))
+    for values in seen:
+        assert values.min() >= -0.5 and values.max() <= 0.25
+    assert policy.log_std.min() >= -0.5 and policy.log_std.max() <= 0.25
+
+    # Without bounds the same run leaves log_std alone (projection is a no-op).
+    free = StockPolicy(N_ASSETS, N_ASSETS, 4, seed=0)
+    with torch.no_grad():
+        free.log_std.copy_(torch.tensor([3.0, -3.0, 0.0]))
+    train(free, env_factory, rows[:300], make_settings("individual", iterations=1), tickers=market.tickers)
+    assert free.log_std[0] > 0.25
