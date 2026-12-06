@@ -4,7 +4,19 @@
 # - 확정 이후 값을 바꾸면 새로운 탐색 실험으로 표시한다.
 
 universe:
-  tickers: []            # TBD: 아래 기준으로 뽑은 10개 명단. 확정 후 고정
+  # 확정: KRX 정보데이터시스템 전종목 시세(2017-12-28, KOSPI) 기준 보통주 시가총액 상위 10종목.
+  # 순서는 시가총액 순위이며 데이터·정책망·환경의 종목 순서로 쓴다. 근거: data/reference/README.md
+  tickers:
+    - "005930"   # 1 삼성전자
+    - "000660"   # 2 SK하이닉스
+    - "005380"   # 3 현대차
+    - "005490"   # 4 POSCO
+    - "035420"   # 5 NAVER
+    - "051910"   # 6 LG화학
+    - "105560"   # 7 KB금융
+    - "012330"   # 8 현대모비스
+    - "032830"   # 9 삼성생명
+    - "207940"   # 10 삼성바이오로직스
   market: KOSPI          # 확정: 코스피 상장 종목만 대상 (코스닥 제외)
   selection_rule: market_cap_top10   # 확정: 코스피 시가총액 상위 10종목 (보통주)
   selection_date: last_trading_day_before_train   # 확정: 학습 시작 직전 거래일(2017년 마지막 거래일) 시가총액 기준
@@ -27,7 +39,7 @@ features:
 trading:
   initial_cash: 10000000      # 가상자금 1,000만 원, 세 전략 동일
   rebalance: weekly
-  rebalance_weekday: TBD      # 휴장일이면 다음 거래일 적용
+  rebalance_weekday: 2        # 확정: 수요일 (0=월 ~ 4=금). 휴장일이면 다음 거래일 적용
   decision_price: prev_close  # 전 거래일 종가까지의 정보로 판단
   execution_price: next_open  # 다음 거래일 시가 체결
   long_only: true             # 공매도·차입·레버리지 제외

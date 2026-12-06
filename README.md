@@ -101,7 +101,7 @@ CSV 옆의 `.csv.json`에는 수집 시각(KST), 종목 순서, 가격 조정 �
 | ① → ③④ | `Observations.at(체결일 행 번호, 전일 종가 비중)`의 1차원 벡터. `(관측일, 종목, 지표)` 순서로 로그수익률과 로그 거래량 변화량을 펼치고, 같은 종목 순서로 비중을 붙인다. 정규화에는 학습 구간만 사용한다. |
 | ③ → ②④ | 에이전트 출력(종목별 점수 z)의 형태, softmax 비중 변환을 어느 모듈이 맡는지 |
 | ② → ④ | 환경의 한 구간 진행 결과: 다음 관측값, 종목별 기여도 cᵢ, 비용, 보상 모드(개별/공동) 지정 방법 |
-| ③④ → ⑤ | 학습된 모델의 저장 경로·파일명 규칙, 학습 기록 형식 |
+| ③④ → ⑤ | `mode`는 `individual`/`shared`. 학습 기록은 `results/train/{mode}/seed{n}/`에 `log.csv`(`iteration`, `episode_return`, `reward_mean_agent_0..9`, `weight_mean_0..9`, `policy_loss`, `grad_norm`), `config.yaml`(사용 설정·모델 선택 기준·선택 iteration), `validation.csv`(`iteration`, `val_cumulative_return`, `val_mdd`)로 저장한다. 모델은 `checkpoints/{mode}/seed{n}/`에 `best.pt`(2023 검증 누적수익률 최대 → MDD 최소 → 앞선 iteration)와 `final.pt`(마지막 업데이트)로 저장하고, Git 대신 공유 드라이브에 같은 경로로 올린다. ⑤는 모델을 직접 불러 `eval()`·`no_grad()`·`mean(obs)`와 공통 softmax로 백테스트하며, 학습 중 검증과 같은 백테스트 함수를 쓴다. ([#7](https://github.com/finance-p-project/nangmanchu-/issues/7)) |
 | ② → ⑤ | 일별 자산·비중·거래 기록의 열 구성과 파일명 규칙 (전략·시드 구분) |
 
 ## 실험 규칙
@@ -130,10 +130,10 @@ CSV 옆의 `.csv.json`에는 수집 시각(KST), 종목 순서, 가격 조정 �
 
 - [x] 10종목 선정 기준: 코스피 시가총액 상위 10종목 (보통주, 코스닥 제외)
 - [x] 시가총액 기준일: 학습 시작 직전 거래일 (2017년 마지막 거래일)
-- [ ] 위 기준으로 뽑은 10종목 명단 (KRX 자료로 확인)
+- [x] 10종목 명단: 삼성전자, SK하이닉스, 현대차, POSCO, NAVER, LG화학, KB금융, 현대모비스, 삼성생명, 삼성바이오로직스 (`configs/default.yaml`, 근거는 `data/reference/README.md`)
 - [ ] 데이터 출처·접근 방식, 가격 조정·배당 처리 기준
 - [ ] 거래정지·결측·상장폐지 처리 규칙
-- [ ] 주간 재조정 요일
+- [x] 주간 재조정 요일: 수요일 (`trading.rebalance_weekday: 2`)
 - [x] 학습 프레임워크: PyTorch
 - [ ] 공동 보상 비교안 채택 여부, 학습 알고리즘
 - [ ] 담당자 배정, 사용 가능한 학습 자원
