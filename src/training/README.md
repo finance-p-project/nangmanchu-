@@ -17,6 +17,22 @@
 
 `eval_every` 번마다 검증 구간을 평균 점수(`policy.mean`)로 한 번 실행해 누적수익률과 MDD를 기록한다. 누적수익률이 가장 높은 모델을 `best.pt` 로 저장하고, 같으면 MDD가 낮은 쪽, 그래도 같으면 앞선 쪽을 고른다.
 
+## 실제 주가로 실행
+
+① 데이터 모듈로 만든 시세 CSV를 `--prices` 로 넘긴다. 종목 순서는 `configs/default.yaml` 의 `universe.tickers` 를 따르고, `--pilot` 이면 앞의 3종목(삼성전자, SK하이닉스, 현대차)만 쓴다. 명단이 비어 있으면 CSV에 처음 나온 순서를 쓴다.
+
+```bash
+python -m src.data --yahoo --out data/raw/market_YYYY-MM-DD.csv          # 시세 한 번 내려받기 (①)
+python -m src.training --prices data/raw/market_YYYY-MM-DD.csv --pilot --mode individual --seed 0
+python -m src.training --prices data/raw/market_YYYY-MM-DD.csv --mode shared --seed 0
+```
+
+- 관측값은 `Observations.at`(10종목 410차원, 3종목 123차원)이고, 학습·검증 구간은 `Observations.indices` 의 `train`, `valid` 행이다. 평가 구간(`test`)은 학습 코드에서 쓰지 않는다.
+- 결과는 `results/train/{mode}/seed{n}/`, 모델은 `checkpoints/{mode}/seed{n}/` 에 쓰며 둘 다 git에 올라가지 않는다. 모델은 공유 드라이브로 전달한다.
+- `config.yaml` 에 사용한 시세 파일 경로, 기간, 실제로 적용한 재조정 요일을 남긴다.
+- `rebalance_weekday` 가 설정에 없으면(`TBD`) 실행 전에 멈춘다. 확정 전에는 `--rebalance-weekday 2` 를 붙인다.
+- 10종목 300회 기준 한 번에 수 분 걸린다. 빨리 보려면 `--iterations 20` 을 붙인다.
+
 ## 데모 실행
 
 실제 주가 없이 학습 과정만 확인한다. 첫 번째 종목만 오르는 가짜 시장이라, 학습이 되면 그 종목의 비중이 올라간다.
@@ -51,7 +67,7 @@ log, validation, best = train(
 
 - `env_factory(rows)` 는 연속된 시장 행 번호를 받아 새 환경을 돌려주는 함수다. 학습 구간의 일부와 검증 구간 전체에 대해 호출된다.
 - 관측값은 환경이 돌려준 NumPy 배열을 학습 코드가 정책망의 dtype(float32)으로 바꿔 넣는다.
-- 데이터 모듈(#8)이 머지되면 `market`, `observation_at=Observations.at`, `observation_dim=Observations.size`, `train_rows`/`valid_rows = Observations.indices[...]` 를 그대로 연결한다. 최종 평가 구간은 학습 코드에서 쓰지 않는다.
+- 실제 주가에서는 `market = MarketData.from_frame(...)`, `observation_at=Observations.at`, `observation_dim=Observations.size`, `train_rows`/`valid_rows = Observations.indices[...]` 를 연결한다(`__main__.py` 의 `--prices` 경로). 최종 평가 구간은 학습 코드에서 쓰지 않는다.
 
 ## 산출물
 
@@ -73,6 +89,6 @@ log, validation, best = train(
 
 ## 검증 범위
 
-`python -m pytest -q tests/test_training.py` 로 다음을 확인한다. 보상 mode별 변환, 할인 수익과 표준화, 에피소드 수익률·일별 자산이 환경 회계와 일치하는지, 에이전트 i의 기울기가 i열 보상에서만 오는지, 가짜 시장에서 두 mode 모두 오르는 종목의 비중이 커지는지, 같은 시드의 재현성과 첫 업데이트 전 두 mode의 궤적 일치, 산출물 경로와 열 이름, 모델 선택 규칙.
+`python -m pytest -q tests/test_training.py` 로 다음을 확인한다. 보상 mode별 변환, 할인 수익과 표준화, 에피소드 수익률·일별 자산이 환경 회계와 일치하는지, 에이전트 i의 기울기가 i열 보상에서만 오는지, 가짜 시장에서 두 mode 모두 오르는 종목의 비중이 커지는지, 같은 시드의 재현성과 첫 업데이트 전 두 mode의 궤적 일치, 산출물 경로와 열 이름, 모델 선택 규칙. `tests/test_training_cli.py` 는 `--prices` 실행이 설정의 종목 순서·예비 종목 수를 따르고, 관측값 크기와 산출물이 맞는지 확인한다.
 
-실제 주가로 학습한 결과와 투자 성과는 아직 검증하지 않았다.
+Yahoo에서 받은 실제 시세(2018~2024)로 3종목·10종목 실행이 끝까지 도는 것은 확인했다. 학습 결과와 투자 성과는 아직 검증하지 않았다.

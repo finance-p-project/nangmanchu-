@@ -35,3 +35,6 @@ Thumbs.db
 
 # 데모 학습 결과 (python -m src.training --demo)
 results/demo/
+
+# 실제 학습 결과 (python -m src.training --prices). 모델은 공유 드라이브로 전달
+results/train/
