@@ -27,7 +27,7 @@ features:
 trading:
   initial_cash: 10000000      # 가상자금 1,000만 원, 세 전략 동일
   rebalance: weekly
-  rebalance_weekday: TBD      # 휴장일이면 다음 거래일 적용
+  rebalance_weekday: 2        # 확정: 수요일 (0=월 ~ 4=금). 휴장일이면 다음 거래일 적용
   decision_price: prev_close  # 전 거래일 종가까지의 정보로 판단
   execution_price: next_open  # 다음 거래일 시가 체결
   long_only: true             # 공매도·차입·레버리지 제외
