@@ -6,6 +6,7 @@ import yaml
 
 from src.agents import StockPolicy
 from src.env import PortfolioEnv
+from src.evaluation import evaluate_checkpoint
 from src.training import (
     TrainSettings,
     agent_rewards,
@@ -204,7 +205,10 @@ def test_outputs_follow_the_agreed_layout(market, env_factory, tmp_path):
     observation = torch.rand(N_ASSETS)
     with torch.no_grad():
         assert torch.equal(final.mean(observation), policy.mean(observation))
-    StockPolicy.load(checkpoint_dir / "best.pt", expected_tickers=market.tickers)
+    # The recorded validation of best.pt is what the evaluation module reports for it.
+    selected = evaluate_checkpoint(env_factory(rows[300:]), checkpoint_dir / "best.pt")[0]
+    assert selected["cumulative_return"] == pytest.approx(best["val_cumulative_return"], abs=1e-12)
+    assert selected["mdd"] == pytest.approx(best["val_mdd"], abs=1e-12)
     with pytest.raises(ValueError):
         StockPolicy.load(checkpoint_dir / "final.pt", expected_tickers=market.tickers[::-1])
 
