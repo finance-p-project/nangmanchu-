@@ -40,7 +40,11 @@ def discounted_returns(rewards, gamma):
 
 
 def standardize_per_agent(values):
-    """Center and scale each agent's column so both reward modes update at the same size."""
+    """Center and scale each agent's column with the same rule in both reward modes.
+
+    This reduces the reward-scale gap between modes (shared rewards are sums over
+    agents); it does not make the actual parameter updates equal in size.
+    """
     values = np.asarray(values, dtype=float)
     scale = values.std(axis=0)
     scale[scale < 1e-12] = 1.0
